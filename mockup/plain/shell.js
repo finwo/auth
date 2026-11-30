@@ -359,4 +359,65 @@
 
   window.addEventListener('resize', refitSelectWidths);
   window.addEventListener('scroll', repositionOpenSelects, true);
+
+  /* Paged table: mockup mirror of the server pagination contract.
+     Filters rows by data-search, pages the matched set, count = page object. */
+  document.querySelectorAll('[data-pager]').forEach((pager) => {
+    const table = document.getElementById(pager.dataset.pagerTable);
+    if (!table) return;
+    const rows = Array.from(table.querySelectorAll('tbody tr'));
+    const count = pager.querySelector('[data-pager-count]');
+    const prev = pager.querySelector('[data-pager-prev]');
+    const next = pager.querySelector('[data-pager-next]');
+    const search = pager.dataset.pagerSearch
+      ? document.getElementById(pager.dataset.pagerSearch)
+      : null;
+    const empty = document.querySelector('[data-pager-empty]');
+    const pageSize = Math.max(1, parseInt(pager.dataset.pageSize, 10) || 5);
+    let page = 1;
+
+    const matched = () => {
+      const term = search ? search.value.trim().toLowerCase() : '';
+      return rows.filter((row) => !term || row.dataset.search.includes(term));
+    };
+
+    const render = () => {
+      const list = matched();
+      const pages = Math.max(1, Math.ceil(list.length / pageSize));
+      if (page > pages) page = pages;
+      const start = (page - 1) * pageSize;
+      rows.forEach((row) => { row.hidden = true; });
+      list.slice(start, start + pageSize).forEach((row) => { row.hidden = false; });
+      if (count) {
+        count.textContent = list.length
+          ? `Showing ${start + 1}-${Math.min(start + pageSize, list.length)} of ${list.length}`
+          : 'Showing 0 of 0';
+      }
+      if (prev) prev.disabled = page <= 1;
+      if (next) next.disabled = page >= pages;
+      pager.hidden = list.length <= pageSize;
+      if (empty) empty.hidden = list.length > 0;
+    };
+
+    if (search) search.addEventListener('input', () => { page = 1; render(); });
+    if (prev) prev.addEventListener('click', () => { page -= 1; render(); });
+    if (next) next.addEventListener('click', () => { page += 1; render(); });
+    render();
+  });
+
+  /* Row -> dialog: copies data-session-* to [data-session-field] targets. */
+  document.querySelectorAll('tr[data-row-dialog]').forEach((row) => {
+    row.addEventListener('click', () => {
+      const dialog = document.getElementById(row.dataset.rowDialog);
+      if (!dialog) return;
+      Object.entries(row.dataset).forEach(([key, value]) => {
+        if (!key.startsWith('session')) return;
+        const field = key.slice('session'.length).toLowerCase();
+        const target = dialog.querySelector(`[data-session-field="${field}"]`);
+        if (target) target.textContent = value || 'None';
+      });
+      dialog.hidden = false;
+      dialog.querySelector('.modal-close')?.focus();
+    });
+  });
 })();

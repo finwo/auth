@@ -929,6 +929,18 @@
   }
   .toolbar-panel { padding: 0; background: transparent; box-shadow: none; }
 
+  /* table pager: mirrors the server page object */
+  .table-pager {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4);
+    padding-block-start: var(--space-4);
+  }
+  .table-pager-count { color: var(--muted); font-size: var(--font-base); line-height: var(--lh-base); }
+  .table-pager-nav { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+  @media (min-width: 40em) {
+    .table-pager-nav { margin-inline-start: auto; }
+  }
+
   @media (min-width: 40em) {
     .toolbar { flex-direction: row; align-items: center; }
     .toolbar-actions { margin-inline-start: auto; }
