@@ -592,6 +592,20 @@ export async function destroyClientHostSessions(
   });
 }
 
+export async function destroyUserSessions(systemDb, { userId, now = Date.now() }) {
+  return systemDb.transaction(async (tx) => {
+    // Expired rows are included so stale refresh tokens cascade too.
+    const sessions = await tx.all(
+      'SELECT id, group_id FROM sessions WHERE user_id = {userId}',
+      { userId }
+    );
+    for (const session of sessions) {
+      await removeSession(tx, session, now);
+    }
+    return { destroyed: sessions.length };
+  });
+}
+
 export async function getSessionRealmBinding(systemDb, sessionId, realmId) {
   return systemDb.get(
     `SELECT session_id, realm_id, created_at, last_seen_at, revoked_at, revoked_by

@@ -1,13 +1,13 @@
 import { isSystemAdmin } from './policy.js';
 
-const ADMIN_SESSION_FIELDS = `
+export const ADMIN_SESSION_FIELDS = `
   s.id, s.public_id, s.group_id, s.user_id, s.scope_type, s.scope_host,
   s.client_id, s.created_at, s.last_seen_at, s.expires_at, s.user_agent, s.ip,
   u.username, u.display_name, u.home_realm_id, u.status AS user_status,
   sr.revoked_at, sr.revoked_by
 `;
 
-function serialize(row, actor, realmId) {
+export function serialize(row, actor, realmId) {
   return {
     public_id: row.public_id,
     user: {
