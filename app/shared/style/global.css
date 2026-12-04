@@ -897,6 +897,12 @@
       padding: var(--cell-y) var(--cell-x);
       border-bottom: 1pt solid var(--line);
     }
+    /* row surfaces span container padding; edge cell padding keeps content aligned */
+    .card > .table,
+    .panel > .table {
+      margin-inline: calc(var(--space-6) * -1);
+      width: calc(100% + var(--space-6) * 2);
+    }
     .table thead th { color: var(--muted); font-size: var(--font-xs); font-weight: 500;
                       letter-spacing: .08em; text-transform: uppercase; }
     .table td[data-label]::before { content: none; }          /* labels are the <th> now */
