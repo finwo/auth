@@ -434,6 +434,22 @@ export interface AdminSession {
   can_terminate: boolean;
 }
 
+export interface Page {
+  limit: number;
+  offset: number;
+  total: number;
+}
+
+export interface AdminUserSessionListResponse {
+  sessions: AdminSession[];
+  page: Page;
+}
+
+export interface AdminUserSessionTerminateAllResponse {
+  ok: boolean;
+  destroyed: number;
+}
+
 const urls = createAppUrls('/app/admin');
 
 export function getBasePath() {

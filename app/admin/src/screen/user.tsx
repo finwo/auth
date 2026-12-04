@@ -2,9 +2,11 @@ import m from 'mithril';
 import { Modal } from '@component/modal';
 import { PageHeader } from '@component/page-header';
 import { SelectMenu } from '@component/select-menu';
+import { UserSessions } from '@component/user-sessions';
 import { Breadcrumb } from '../component/breadcrumb';
 import { RealmSelector } from '../component/realm-selector';
 import {
+  adminJson,
   createAdminUserBan,
   deleteAdminUserBan,
   loadAdminClients,
@@ -339,6 +341,12 @@ export const UserPage: m.Component<UserAttrs> = {
     const detail = this.detail;
     const usersHref = `/users/${encodeURIComponent(realmSlug || '')}`;
     const displayName = detail?.user.display_name || detail?.user.username || userId || 'User';
+    const sessionsPrefix = realmSlug && userId
+      ? `/api/v1/admin/realms/${encodeURIComponent(realmSlug)}/users/${encodeURIComponent(userId)}`
+      : '';
+    const sessionApiPrefix = realmSlug
+      ? `/api/v1/admin/realms/${encodeURIComponent(realmSlug)}/sessions`
+      : '';
 
     return (
       <div>
@@ -419,6 +427,14 @@ export const UserPage: m.Component<UserAttrs> = {
                 </div>
               </dl>
             </section>
+
+            <UserSessions
+              apiPrefix={sessionsPrefix}
+              sessionApiPrefix={sessionApiPrefix}
+              userName={displayName}
+              request={adminJson}
+              onAuthExpired={() => this.attrs.onAuthExpired()}
+            />
 
             <section class="panel stack-tight">
               <div class="section-header">

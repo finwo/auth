@@ -1,7 +1,8 @@
 import m from 'mithril';
 import { PageHeader } from '@component/page-header';
+import { UserSessions } from '@component/user-sessions';
 import { Breadcrumb } from '../component/breadcrumb';
-import { loadAdminGlobalUser } from '../util/auth';
+import { adminJson, loadAdminGlobalUser } from '../util/auth';
 import { appUrl, type AdminGlobalUserMembership, type AdminGlobalUserDetail } from '../util/api';
 import { formatTime } from '@util/format';
 
@@ -144,6 +145,14 @@ export const GlobalUserPage: m.Component<GlobalUserAttrs> = {
                 </div>
               </dl>
             </section>
+
+            <UserSessions
+              apiPrefix={userId ? `/api/v1/admin/users/${encodeURIComponent(userId)}` : ''}
+              sessionApiPrefix={userId ? `/api/v1/admin/users/${encodeURIComponent(userId)}/sessions` : ''}
+              userName={displayName}
+              request={adminJson}
+              onAuthExpired={() => this.attrs.onAuthExpired()}
+            />
 
             <section class="panel">
               <div class="section-header">

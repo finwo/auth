@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>user sessions table fixture</title>
+    <link rel="stylesheet" href="../../../app/shared/style/global.css">
+  </head>
+  <body>
+    <main class="content">
+      <section class="card" aria-labelledby="user-sessions-title">
+        <h2 id="user-sessions-title" class="sr-only">Sessions</h2>
+        <div class="toolbar toolbar-panel">
+          <div class="toolbar-search">
+            <input
+              type="search"
+              aria-label="Search sessions"
+              placeholder="Search sessions"
+            >
+          </div>
+          <div class="toolbar-actions">
+            <button class="button button-danger" type="button">Terminate all sessions</button>
+          </div>
+        </div>
+
+        <table class="table table-linkable">
+          <thead>
+            <tr>
+              <th scope="col">Device</th>
+              <th scope="col">Last seen</th>
+              <th scope="col">Expires</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <span class="table-title">Chrome on macOS</span>
+                <span class="table-sub">identity.test</span>
+              </td>
+              <td data-label="Last seen">Oct 25, 2026, 10:14 AM</td>
+              <td data-label="Expires">Nov 1, 2026, 10:14 AM</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="table-title">Safari on iOS</span>
+                <span class="table-sub">acme.test</span>
+              </td>
+              <td data-label="Last seen">Oct 25, 2026, 8:47 AM</td>
+              <td data-label="Expires">Oct 25, 2026, 8:47 PM</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="table-title">Firefox on Windows</span>
+                <span class="table-sub">internal.acme.test</span>
+              </td>
+              <td data-label="Last seen">Oct 24, 2026, 4:02 PM</td>
+              <td data-label="Expires">Oct 25, 2026, 4:02 AM</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="table-title">Edge on Windows</span>
+                <span class="table-sub">reports.globex.test</span>
+              </td>
+              <td data-label="Last seen">Oct 23, 2026, 5:05 PM</td>
+              <td data-label="Expires">Oct 30, 2026, 5:05 PM</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="table-title">Safari on macOS</span>
+                <span class="table-sub">identity.test</span>
+              </td>
+              <td data-label="Last seen">Oct 22, 2026, 12:26 PM</td>
+              <td data-label="Expires">Oct 28, 2026, 12:26 PM</td>
+            </tr>
+            <tr hidden>
+              <td>
+                <span class="table-title">Chrome on Android</span>
+                <span class="table-sub">globex.test</span>
+              </td>
+              <td data-label="Last seen">Oct 21, 2026, 7:58 AM</td>
+              <td data-label="Expires">Oct 27, 2026, 7:58 AM</td>
+            </tr>
+            <tr hidden>
+              <td>
+                <span class="table-title">Firefox on Linux</span>
+                <span class="table-sub">internal.acme.test</span>
+              </td>
+              <td data-label="Last seen">Oct 19, 2026, 4:44 PM</td>
+              <td data-label="Expires">Oct 20, 2026, 4:44 AM</td>
+            </tr>
+            <tr hidden>
+              <td>
+                <span class="table-title">Chrome on macOS</span>
+                <span class="table-sub">A really long host label for boundary checking.apps.internal.test</span>
+              </td>
+              <td data-label="Last seen">Oct 18, 2026, 3:09 PM</td>
+              <td data-label="Expires">Oct 24, 2026, 3:09 PM</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="empty" hidden>
+          <p>No sessions match this search.</p>
+        </div>
+
+        <div class="table-pager">
+          <span class="table-pager-count" aria-live="polite">Showing 1-5 of 8</span>
+          <div class="table-pager-nav">
+            <button class="button button-secondary" type="button" disabled>Previous</button>
+            <button class="button button-secondary" type="button">Next</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

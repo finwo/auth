@@ -73,7 +73,7 @@ export const ensureAdminAccessToken = auth.ensureAccessToken;
 export const loadAdminUser = auth.loadUser;
 export const adminSignOut = auth.signOut;
 
-async function adminJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function adminJson<T>(path: string, init: RequestInit = {}): Promise<T> {
   let accessToken = await ensureAdminAccessToken();
   let response = await adminApi(path, accessToken, init);
   if (response.status === 401) {
