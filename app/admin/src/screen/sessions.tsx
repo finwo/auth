@@ -1,10 +1,11 @@
 import m from 'mithril';
 import { PageHeader } from '@component/page-header';
+import { TablePager } from '@component/table-pager';
 import { Breadcrumb } from '../component/breadcrumb';
 import { RealmSelector } from '../component/realm-selector';
-import type { AdminRealm, AdminSession } from '../util/api';
+import type { AdminPageQuery, AdminRealm, AdminSession, Page } from '../util/api';
 import {
-  loadAdminSessions,
+  loadAdminSessionsPage,
   revokeAdminSessionRealm,
   terminateAdminSession,
 } from '../util/auth';
@@ -19,6 +20,9 @@ interface SessionsAttrs {
 
 type SessionAction = 'realm' | 'terminate';
 
+const PAGE_SIZE = 25;
+const SEARCH_DEBOUNCE_MS = 300;
+
 function actionKey(action: SessionAction, session: AdminSession) {
   return `${action}:${session.public_id}`;
 }
@@ -29,6 +33,12 @@ export const SessionsPage: m.Component<SessionsAttrs> = {
   loading: false,
   redirecting: false,
   sessions: null as AdminSession[] | null,
+  search: '',
+  appliedQuery: '',
+  offset: 0,
+  page: null as Page | null,
+  requestSeq: 0,
+  debounceTimer: 0 as ReturnType<typeof setTimeout> | 0,
   error: null as Error | null,
   notice: null as string | null,
   confirmKey: null as string | null,
@@ -42,6 +52,10 @@ export const SessionsPage: m.Component<SessionsAttrs> = {
   onupdate(this: any, vnode: m.Vnode<SessionsAttrs>) {
     this.attrs = vnode.attrs;
     this.ensure();
+  },
+
+  onremove(this: any) {
+    if (this.debounceTimer) clearTimeout(this.debounceTimer as ReturnType<typeof setTimeout>);
   },
 
   ensure(this: any) {
@@ -75,31 +89,55 @@ export const SessionsPage: m.Component<SessionsAttrs> = {
       this.notice = null;
       this.confirmKey = null;
       this.pendingKey = null;
+      this.search = '';
+      this.appliedQuery = '';
+      this.offset = 0;
+      this.sessions = null;
+      this.page = null;
       this.load(realmSlug);
     }
   },
 
   async load(this: any, realmSlug: string) {
     this.loadedRealm = realmSlug;
+    const seq = (this.requestSeq += 1);
     this.loading = true;
     this.error = null;
-    this.sessions = null;
     m.redraw();
 
     try {
-      const sessions = await loadAdminSessions(realmSlug);
-      if (this.loadedRealm === realmSlug) this.sessions = sessions;
+      const query: AdminPageQuery = { limit: PAGE_SIZE, offset: this.offset };
+      if (this.appliedQuery) query.q = this.appliedQuery;
+      const result = await loadAdminSessionsPage(realmSlug, query);
+      if (seq !== this.requestSeq || this.loadedRealm !== realmSlug) return;
+      this.sessions = result.items;
+      this.page = result.page;
     } catch (e: any) {
-      if (this.loadedRealm !== realmSlug) return;
-      if (e?.status === 401 || e?.status === 400) {
+      if (seq !== this.requestSeq || this.loadedRealm !== realmSlug) return;
+      if (e?.status === 401) {
         this.attrs.onAuthExpired();
         return;
       }
       this.error = e as Error;
     } finally {
-      if (this.loadedRealm === realmSlug) this.loading = false;
+      if (seq === this.requestSeq && this.loadedRealm === realmSlug) this.loading = false;
       m.redraw();
     }
+  },
+
+  applySearch(this: any, term: string) {
+    if (this.debounceTimer) clearTimeout(this.debounceTimer as ReturnType<typeof setTimeout>);
+    this.debounceTimer = setTimeout(() => {
+      this.debounceTimer = 0;
+      const trimmed = term.trim();
+      if (trimmed === this.appliedQuery.trim()) {
+        this.appliedQuery = term;
+        return;
+      }
+      this.appliedQuery = term;
+      this.offset = 0;
+      this.load(this.attrs.realmSlug);
+    }, SEARCH_DEBOUNCE_MS);
   },
 
   async act(this: any, session: AdminSession, action: SessionAction) {
@@ -190,7 +228,7 @@ export const SessionsPage: m.Component<SessionsAttrs> = {
           <div class="empty">
             <p>No realms are available for this account.</p>
           </div>
-        ) : this.loading || this.redirecting ? (
+        ) : this.redirecting || (this.loading && !this.sessions) ? (
           <div class="stack" aria-busy="true">
             <div class="panel">
               <div class="skeleton skeleton-title"></div>
@@ -203,8 +241,22 @@ export const SessionsPage: m.Component<SessionsAttrs> = {
               <div class="skeleton skeleton-short"></div>
             </div>
           </div>
-        ) : this.sessions && this.sessions.length > 0 ? (
+        ) : this.sessions ? (
           <div class="stack">
+            <div class="toolbar toolbar-panel">
+              <div class="toolbar-search">
+                <input
+                  type="search"
+                  value={this.search}
+                  aria-label="Search sessions"
+                  placeholder="Search sessions"
+                  oninput={(event: Event) => {
+                    this.search = (event.target as HTMLInputElement).value;
+                    this.applySearch(this.search);
+                  }}
+                />
+              </div>
+            </div>
             {this.sessions.map((session: AdminSession) => {
               const realmKey = actionKey('realm', session);
               const terminateKey = actionKey('terminate', session);
@@ -342,6 +394,24 @@ export const SessionsPage: m.Component<SessionsAttrs> = {
                 </article>
               );
             })}
+            {this.sessions.length === 0 ? (
+              <div class="empty">
+                <p>
+                  {this.appliedQuery
+                    ? 'No sessions match this search.'
+                    : 'No active sessions with access to this realm.'}
+                </p>
+              </div>
+            ) : null}
+            {this.page ? (
+              <TablePager
+                page={this.page}
+                onOffset={(offset: number) => {
+                  this.offset = offset;
+                  this.load(this.attrs.realmSlug);
+                }}
+              />
+            ) : null}
           </div>
         ) : (
           <div class="empty">

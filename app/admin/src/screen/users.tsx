@@ -3,20 +3,23 @@ import m from 'mithril';
 import { Icon } from '@component/icon';
 import { Modal } from '@component/modal';
 import { PageHeader } from '@component/page-header';
+import { TablePager } from '@component/table-pager';
 import { Breadcrumb } from '../component/breadcrumb';
 import { RealmSelector } from '../component/realm-selector';
 import {
   addAdminRealmMember,
-  loadAdminGlobalUsers,
-  loadAdminUsers,
+  loadAdminGlobalUsersPage,
+  loadAdminUsersPage,
   lookupAdminRealmUser,
 } from '../util/auth';
 import {
   appUrl,
   type AdminGlobalUser,
+  type AdminPageQuery,
   type AdminRealm,
   type AdminRealmUser,
   type AdminUserLookup,
+  type Page,
 } from '../util/api';
 
 interface UsersAttrs {
@@ -30,14 +33,8 @@ interface UsersAttrs {
 
 type AnyUser = AdminRealmUser | AdminGlobalUser;
 
-function matchesSearch(user: AnyUser, term: string) {
-  if (!term) return true;
-  const values = [user.display_name, user.username, user.email || ''];
-  if ('relationship' in user) values.push(user.relationship);
-  if ('roles' in user) values.push(user.roles.join(' '));
-  if ('home_realm_slug' in user) values.push(user.home_realm_slug || '');
-  return values.join(' ').toLowerCase().includes(term);
-}
+const PAGE_SIZE = 25;
+const SEARCH_DEBOUNCE_MS = 300;
 
 function relationshipLabel(user: AdminRealmUser) {
   return user.relationship === 'home' ? 'Home' : 'Guest';
@@ -77,7 +74,12 @@ export const UsersPage: m.Component<UsersAttrs> = {
   loading: false,
   redirecting: false,
   users: null as AnyUser[] | null,
+  page: null as Page | null,
+  offset: 0,
   search: '',
+  appliedQuery: '',
+  requestSeq: 0,
+  debounceTimer: 0 as ReturnType<typeof setTimeout> | 0,
   error: null as Error | null,
   addOpen: false,
   addIdentifier: '',
@@ -93,6 +95,10 @@ export const UsersPage: m.Component<UsersAttrs> = {
   onupdate(this: any, vnode: m.Vnode<UsersAttrs>) {
     this.attrs = vnode.attrs;
     this.ensure();
+  },
+
+  onremove(this: any) {
+    if (this.debounceTimer) clearTimeout(this.debounceTimer as ReturnType<typeof setTimeout>);
   },
 
   ensure(this: any) {
@@ -129,6 +135,9 @@ export const UsersPage: m.Component<UsersAttrs> = {
     this.redirecting = false;
     if (this.loadedScope !== scope) {
       this.search = '';
+      this.appliedQuery = '';
+      this.offset = 0;
+      this.page = null;
       this.error = null;
       this.resetAdd();
       this.load(scope);
@@ -145,25 +154,47 @@ export const UsersPage: m.Component<UsersAttrs> = {
 
   async load(this: any, scope: string) {
     this.loadedScope = scope;
+    const seq = (this.requestSeq += 1);
     this.loading = true;
     this.error = null;
     this.users = null;
     m.redraw();
 
     try {
-      const users = scope === 'global' ? await loadAdminGlobalUsers() : await loadAdminUsers(scope);
-      if (this.loadedScope === scope) this.users = users;
+      const query: AdminPageQuery = { limit: PAGE_SIZE, offset: this.offset };
+      if (this.appliedQuery) query.q = this.appliedQuery;
+      const result = scope === 'global'
+        ? await loadAdminGlobalUsersPage(query)
+        : await loadAdminUsersPage(scope, query);
+      if (this.loadedScope !== scope || seq !== this.requestSeq) return;
+      this.users = result.items;
+      this.page = result.page;
     } catch (e: any) {
-      if (this.loadedScope !== scope) return;
-      if (e?.status === 401 || e?.status === 400) {
+      if (this.loadedScope !== scope || seq !== this.requestSeq) return;
+      if (e?.status === 401) {
         this.attrs.onAuthExpired();
         return;
       }
       this.error = e as Error;
     } finally {
-      if (this.loadedScope === scope) this.loading = false;
+      if (this.loadedScope === scope && seq === this.requestSeq) this.loading = false;
       m.redraw();
     }
+  },
+
+  applySearch(this: any, term: string) {
+    if (this.debounceTimer) clearTimeout(this.debounceTimer as ReturnType<typeof setTimeout>);
+    this.debounceTimer = setTimeout(() => {
+      this.debounceTimer = 0;
+      const trimmed = term.trim();
+      if (trimmed === this.appliedQuery.trim()) {
+        this.appliedQuery = term;
+        return;
+      }
+      this.appliedQuery = term;
+      this.offset = 0;
+      if (this.loadedScope) this.load(this.loadedScope);
+    }, SEARCH_DEBOUNCE_MS);
   },
 
   async searchAdd(this: any) {
@@ -228,8 +259,6 @@ export const UsersPage: m.Component<UsersAttrs> = {
     const selected = isGlobal
       ? null
       : realms?.find((realm) => realm.slug === realmSlug) || realms?.[0] || null;
-    const term = this.search.trim().toLowerCase();
-    const visibleUsers = (this.users || []).filter((user: AnyUser) => matchesSearch(user, term));
 
     return (
       <div>
@@ -284,6 +313,7 @@ export const UsersPage: m.Component<UsersAttrs> = {
                   placeholder="Search users"
                   oninput={(event: Event) => {
                     this.search = (event.target as HTMLInputElement).value;
+                    this.applySearch(this.search);
                   }}
                 />
               </div>
@@ -314,7 +344,13 @@ export const UsersPage: m.Component<UsersAttrs> = {
               </div>
             ) : this.users.length === 0 ? (
               <div class="empty">
-                <p>{isGlobal ? 'No users exist yet.' : 'No users are members of this realm.'}</p>
+                <p>
+                  {this.appliedQuery
+                    ? 'No users match this search.'
+                    : isGlobal
+                    ? 'No users exist yet.'
+                    : 'No users are members of this realm.'}
+                </p>
               </div>
             ) : (
               <>
@@ -331,7 +367,7 @@ export const UsersPage: m.Component<UsersAttrs> = {
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleUsers.map((user: AnyUser) => {
+                  {this.users.map((user: AnyUser) => {
                     const href = userHref(isGlobal, realmSlug, user.id);
                     return (
                       <tr
@@ -396,10 +432,14 @@ export const UsersPage: m.Component<UsersAttrs> = {
                   })}
                 </tbody>
               </table>
-              {visibleUsers.length === 0 ? (
-                <div class="empty">
-                  <p>No users match this search.</p>
-                </div>
+              {this.page ? (
+                <TablePager
+                  page={this.page}
+                  onOffset={(offset: number) => {
+                    this.offset = offset;
+                    this.load(this.loadedScope);
+                  }}
+                />
               ) : null}
               </>
             )}

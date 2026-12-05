@@ -1,6 +1,7 @@
 import m from 'mithril';
 import { Modal } from '@component/modal';
 import { PageHeader } from '@component/page-header';
+import { TablePager } from '@component/table-pager';
 import {
   brandingFromInput,
   brandingValidationErrorField,
@@ -12,10 +13,13 @@ import { Breadcrumb } from '../component/breadcrumb';
 import {
   createAdminRealm,
   deleteAdminRealm,
+  loadAdminRealmsPage,
 } from '../util/auth';
 import {
   appUrl,
+  type AdminPageQuery,
   type AdminRealm,
+  type Page,
 } from '../util/api';
 
 interface RealmsAttrs {
@@ -42,6 +46,8 @@ interface RealmCreateValidation {
 
 const RESERVED_SLUGS = new Set(['admin', 'account', 'global']);
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
+const PAGE_SIZE = 25;
+const SEARCH_DEBOUNCE_MS = 300;
 
 function defaultCreateValue(): RealmCreateValue {
   return {
@@ -61,39 +67,12 @@ function slugify(value: string) {
     .slice(0, 63);
 }
 
-function pluralCount(count: number, label: string) {
-  return `${count} ${label}${count === 1 ? '' : 's'}`;
-}
-
-function realmCounts(realm: AdminRealm) {
-  return [
-    pluralCount(realm.member_count, 'member'),
-    pluralCount(realm.host_count, 'host'),
-    pluralCount(realm.email_domain_count, 'domain'),
-    pluralCount(realm.client_count, 'client'),
-  ];
-}
-
 function ownerName(realm: AdminRealm) {
   return realm.owner?.display_name || realm.owner?.username || 'Unassigned';
 }
 
 function ownerMeta(realm: AdminRealm) {
   return realm.owner?.email || realm.owner?.username || 'No owner assigned';
-}
-
-function matchesSearch(realm: AdminRealm, term: string) {
-  if (!term) return true;
-  return [
-    realm.display_name,
-    realm.slug,
-    ownerName(realm),
-    ownerMeta(realm),
-    ...realmCounts(realm),
-  ]
-    .join(' ')
-    .toLowerCase()
-    .includes(term);
 }
 
 function validateCreate(
@@ -144,6 +123,13 @@ function createFieldFromError(message: string | null | undefined): RealmCreateFi
 export const RealmsPage: m.Component<RealmsAttrs> = {
   attrs: null as RealmsAttrs | null,
   search: '',
+  appliedQuery: '',
+  offset: 0,
+  rows: null as AdminRealm[] | null,
+  page: null as Page | null,
+  requestSeq: 0,
+  debounceTimer: 0 as ReturnType<typeof setTimeout> | 0,
+  loadError: null as Error | null,
   notice: null as string | null,
   createOpen: false,
   createValue: defaultCreateValue(),
@@ -158,10 +144,54 @@ export const RealmsPage: m.Component<RealmsAttrs> = {
 
   oninit(this: any, vnode: m.Vnode<RealmsAttrs>) {
     this.attrs = vnode.attrs;
+    this.load();
   },
 
   onupdate(this: any, vnode: m.Vnode<RealmsAttrs>) {
     this.attrs = vnode.attrs;
+  },
+
+  onremove(this: any) {
+    if (this.debounceTimer) clearTimeout(this.debounceTimer as ReturnType<typeof setTimeout>);
+  },
+
+  async load(this: any) {
+    const seq = (this.requestSeq += 1);
+    this.loadError = null;
+    m.redraw();
+
+    try {
+      const query: AdminPageQuery = { limit: PAGE_SIZE, offset: this.offset };
+      if (this.appliedQuery) query.q = this.appliedQuery;
+      const result = await loadAdminRealmsPage(query);
+      if (seq !== this.requestSeq) return;
+      this.rows = result.items;
+      this.page = result.page;
+    } catch (e: any) {
+      if (seq !== this.requestSeq) return;
+      if (e?.status === 401) {
+        this.attrs.onAuthExpired();
+        return;
+      }
+      this.loadError = e as Error;
+    } finally {
+      m.redraw();
+    }
+  },
+
+  applySearch(this: any, term: string) {
+    if (this.debounceTimer) clearTimeout(this.debounceTimer as ReturnType<typeof setTimeout>);
+    this.debounceTimer = setTimeout(() => {
+      this.debounceTimer = 0;
+      const trimmed = term.trim();
+      if (trimmed === this.appliedQuery.trim()) {
+        this.appliedQuery = term;
+        return;
+      }
+      this.appliedQuery = term;
+      this.offset = 0;
+      this.load();
+    }, SEARCH_DEBOUNCE_MS);
   },
 
   resetCreate(this: any) {
@@ -217,6 +247,7 @@ export const RealmsPage: m.Component<RealmsAttrs> = {
         ...brandingFromInput(this.createValue),
       });
       await this.attrs.onRealmsChanged();
+      await this.load();
       this.notice = `Realm ${response.realm.display_name} created.`;
       this.resetCreate();
     } catch (e: any) {
@@ -244,6 +275,7 @@ export const RealmsPage: m.Component<RealmsAttrs> = {
     try {
       await deleteAdminRealm(realm.slug);
       await this.attrs.onRealmsChanged();
+      await this.load();
       this.notice = `Realm ${realm.display_name} deleted.`;
       this.resetDelete();
     } catch (e: any) {
@@ -259,11 +291,8 @@ export const RealmsPage: m.Component<RealmsAttrs> = {
   },
 
   view(this: any) {
-    const { realms, realmsError, canCreateRealm } = this.attrs;
-    const term = this.search.trim().toLowerCase();
-    const visibleRealms = (realms || []).filter((realm: AdminRealm) =>
-      matchesSearch(realm, term)
-    );
+    const { realmsError, canCreateRealm } = this.attrs;
+    const rows = this.rows;
     const settingsPath = (realm: AdminRealm) =>
       `/settings/${encodeURIComponent(realm.slug)}`;
     const hostsPath = (realm: AdminRealm) => `/hosts/${encodeURIComponent(realm.slug)}`;
@@ -295,13 +324,22 @@ export const RealmsPage: m.Component<RealmsAttrs> = {
           </div>
         ) : null}
 
+        {this.loadError ? (
+          <div class="alert" role="alert">
+            <p>{this.loadError.message}</p>
+            <button class="button button-secondary" type="button" onclick={() => this.load()}>
+              Try again
+            </button>
+          </div>
+        ) : null}
+
         {this.notice ? (
           <div class="notice" role="status">
             {this.notice}
           </div>
         ) : null}
 
-        {!realms ? (
+        {!rows ? (
           <div class="panel" aria-busy="true">
             <div class="skeleton skeleton-title"></div>
             <div class="skeleton"></div>
@@ -320,6 +358,7 @@ export const RealmsPage: m.Component<RealmsAttrs> = {
                   placeholder="Search realms"
                   oninput={(event: Event) => {
                     this.search = (event.target as HTMLInputElement).value;
+                    this.applySearch(this.search);
                   }}
                 />
               </div>
@@ -345,7 +384,7 @@ export const RealmsPage: m.Component<RealmsAttrs> = {
                 </tr>
               </thead>
               <tbody>
-                {visibleRealms.map((realm: AdminRealm) => {
+                {rows.map((realm: AdminRealm) => {
                   const href = settingsPath(realm);
                   return (
                     <tr
@@ -432,14 +471,23 @@ export const RealmsPage: m.Component<RealmsAttrs> = {
                 })}
               </tbody>
             </table>
-            {realms.length > 0 && visibleRealms.length === 0 ? (
+            {rows.length === 0 ? (
               <div class="empty">
-                <p>No realms match this search.</p>
+                <p>
+                  {this.appliedQuery
+                    ? 'No realms match this search.'
+                    : 'No realms are available for this account.'}
+                </p>
               </div>
-            ) : realms.length === 0 ? (
-              <div class="empty">
-                <p>No realms are available for this account.</p>
-              </div>
+            ) : null}
+            {this.page ? (
+              <TablePager
+                page={this.page}
+                onOffset={(offset: number) => {
+                  this.offset = offset;
+                  this.load();
+                }}
+              />
             ) : null}
           </section>
         )}
