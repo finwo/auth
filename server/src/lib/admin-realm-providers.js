@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { normalizeScopes } from './admin-clients.js';
+import { inClause } from './db/query.js';
 import { HttpError } from './http/http-error.js';
+import { pagedResult, searchClause } from './pagination.js';
 import { getRealmEmailDomain, validateRealmEmailDomain } from './realm.js';
 import { encryptSecret, hasSecretKey, isEncrypted, secretStorageUnavailable } from './secrets.js';
 
@@ -260,6 +262,58 @@ export async function listAdminRealmProviders({ realmDb }) {
   }
 
   return rows.map((row) => serializeProvider(row, domainsByProvider.get(row.id) || []));
+}
+
+const PROVIDER_SEARCH_COLUMNS = ['display_name', 'slug', 'issuer'];
+
+export async function listAdminRealmProvidersPage({ realmDb, pagination }) {
+  const params = { limit: pagination.limit, offset: pagination.offset };
+  let filter = '1 = 1';
+  if (pagination.q) {
+    const search = searchClause(pagination.q, PROVIDER_SEARCH_COLUMNS);
+    filter += ` AND ${search.clause}`;
+    Object.assign(params, search.params);
+  }
+
+  const rows = await realmDb.all(
+    `SELECT ${PROVIDER_COLUMNS}
+       FROM identity_providers
+      WHERE ${filter}
+      ORDER BY display_name ASC, slug ASC
+      LIMIT {limit} OFFSET {offset}`,
+    params
+  );
+  const count = await realmDb.get(
+    `SELECT COUNT(*) AS total FROM identity_providers WHERE ${filter}`,
+    params
+  );
+
+  const providers = [];
+  if (rows.length > 0) {
+    const pageClause = inClause('providerId', rows.map((row) => row.id));
+    const mappings = await realmDb.all(
+      `SELECT provider_id, domain, created_at
+         FROM email_domain_providers
+        WHERE provider_id IN (${pageClause.sql})
+        ORDER BY domain ASC`,
+      pageClause.params
+    );
+    const domainsByProvider = new Map();
+    for (const mapping of mappings) {
+      const current = domainsByProvider.get(mapping.provider_id) || [];
+      current.push({ domain: mapping.domain, created_at: mapping.created_at });
+      domainsByProvider.set(mapping.provider_id, current);
+    }
+    for (const row of rows) {
+      providers.push(serializeProvider(row, domainsByProvider.get(row.id) || []));
+    }
+  }
+
+  return pagedResult('providers', providers, {
+    limit: pagination.limit,
+    offset: pagination.offset,
+    total: count.total,
+  });
 }
 
 export async function getAdminRealmProvider({ realmDb, slug }) {

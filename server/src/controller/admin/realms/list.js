@@ -1,6 +1,7 @@
 import { app } from '../../../app.js';
 import { authenticateAdminSession } from '../../../lib/admin-auth.js';
-import { listAdminRealmsDetail } from '../../../lib/admin-realms.js';
+import { listAdminRealmsDetailPage } from '../../../lib/admin-realms.js';
+import { parsePagination } from '../../../lib/pagination.js';
 
 export default {
   method: 'get',
@@ -8,8 +9,12 @@ export default {
   name: 'admin.realms.list',
   async handler(req) {
     const auth = await authenticateAdminSession(req);
-    const realms = await listAdminRealmsDetail(auth.systemDb, auth.user);
+    const pagination = parsePagination(
+      Object.fromEntries(new URL(req.url, 'http://localhost').searchParams)
+    );
 
-    return new app.HttpOk({ realms }, { 'cache-control': 'no-store' });
+    const result = await listAdminRealmsDetailPage(auth.systemDb, auth.user, { pagination });
+
+    return new app.HttpOk(result, { 'cache-control': 'no-store' });
   },
 };

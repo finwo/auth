@@ -3,10 +3,11 @@ import { authenticateAdminRequest } from '../../lib/admin-auth.js';
 import {
   addAdminClientHost,
   deleteAdminClientHost,
-  listAdminClientHosts,
+  listAdminClientHostsPage,
 } from '../../lib/admin-client-hosts.js';
 import { normalizeReservedHosts } from '../../lib/admin-realm-hosts.js';
 import { HttpError } from '../../lib/http/http-error.js';
+import { parsePagination } from '../../lib/pagination.js';
 import { isSystemAdmin } from '../../lib/policy.js';
 
 const reservedHosts = normalizeReservedHosts(app.config);
@@ -31,13 +32,18 @@ export default [
       const auth = await authenticateAdminRequest(req, {
         realmSlug: req.params.realm,
       });
-      const hosts = await listAdminClientHosts({
+      const pagination = parsePagination(
+        Object.fromEntries(new URL(req.url, 'http://localhost').searchParams)
+      );
+
+      const result = await listAdminClientHostsPage({
         systemDb: auth.systemDb,
         realm: auth.realm,
         clientId: req.params.clientId,
+        pagination,
       });
 
-      return new app.HttpOk({ hosts }, { 'cache-control': 'no-store' });
+      return new app.HttpOk(result, { 'cache-control': 'no-store' });
     },
   },
   {

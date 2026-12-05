@@ -2,6 +2,7 @@ import { HttpError } from './http/http-error.js';
 import { inClause } from './db/query.js';
 import { revokeUserRealmAccess } from './bans.js';
 import { splitScopes } from './consents.js';
+import { pagedResult, searchClause } from './pagination.js';
 import {
   canCreateRealm,
   canManageUser,
@@ -52,7 +53,41 @@ function compareUsers(a, b) {
   const right = `${b.display_name || b.username} ${b.username}`.toLowerCase();
   if (left < right) return -1;
   if (left > right) return 1;
+  if (a.id < b.id) return -1;
+  if (a.id > b.id) return 1;
   return 0;
+}
+
+function matchesUserSearch(user, term) {
+  const values = [user.username, user.display_name];
+  return values.some((value) => typeof value === 'string' && value.toLowerCase().includes(term));
+}
+
+async function emailMatchedUserIds(systemDb, term) {
+  const search = searchClause(term, ['email']);
+  const rows = await systemDb.all(
+    `SELECT DISTINCT user_id
+       FROM user_emails
+      WHERE verified = 1
+        AND ${search.clause}`,
+    search.params
+  );
+  return new Set(rows.map((row) => row.user_id));
+}
+
+async function filterAdminUsersPage(systemDb, users, { limit, offset, q }) {
+  let filtered = users;
+  if (q) {
+    const term = q.toLowerCase();
+    const emailIds = await emailMatchedUserIds(systemDb, q);
+    filtered = users.filter((user) => matchesUserSearch(user, term) || emailIds.has(user.id));
+  }
+
+  return pagedResult(
+    'users',
+    filtered.slice(offset, offset + limit),
+    { limit, offset, total: filtered.length }
+  );
 }
 
 const MEMBERSHIP_STATUSES = new Set(['active', 'suspended']);
@@ -421,6 +456,11 @@ export async function listAdminRealmUsers(systemDb, realmDb, realm) {
     .sort(compareUsers);
 }
 
+export async function listAdminRealmUsersPage(systemDb, realmDb, realm, { pagination }) {
+  const users = await listAdminRealmUsers(systemDb, realmDb, realm);
+  return filterAdminUsersPage(systemDb, users, pagination);
+}
+
 export async function getAdminRealmUserDetail({
   systemDb,
   realmDb,
@@ -514,6 +554,11 @@ export async function listAdminGlobalUsers(systemDb, actor) {
       created_at: user.created_at,
     }))
     .sort(compareUsers);
+}
+
+export async function listAdminGlobalUsersPage(systemDb, actor, { pagination }) {
+  const users = await listAdminGlobalUsers(systemDb, actor);
+  return filterAdminUsersPage(systemDb, users, pagination);
 }
 
 export async function getAdminGlobalUserOverview(systemDb, actor, userId) {

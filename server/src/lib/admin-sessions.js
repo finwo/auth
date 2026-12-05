@@ -1,4 +1,15 @@
+import { pagedResult, searchClause } from './pagination.js';
 import { isSystemAdmin } from './policy.js';
+
+const SESSION_SEARCH_COLUMNS = [
+  'u.username',
+  'u.display_name',
+  's.user_agent',
+  's.ip',
+  's.scope_host',
+  's.client_id',
+  's.scope_type',
+];
 
 export const ADMIN_SESSION_FIELDS = `
   s.id, s.public_id, s.group_id, s.user_id, s.scope_type, s.scope_host,
@@ -54,6 +65,47 @@ export async function listAdminRealmSessions(
   );
 
   return rows.map((row) => serialize(row, actor, realmId));
+}
+
+export async function listAdminRealmSessionsPage(
+  systemDb,
+  { realmId, actor, pagination, now = Date.now() }
+) {
+  const params = { realmId, now, limit: pagination.limit, offset: pagination.offset };
+  let filter = `s.expires_at > {now}
+         AND (u.home_realm_id = {realmId} OR sr.session_id IS NOT NULL)`;
+  if (pagination.q) {
+    const search = searchClause(pagination.q, SESSION_SEARCH_COLUMNS);
+    filter += ` AND ${search.clause}`;
+    Object.assign(params, search.params);
+  }
+
+  const rows = await systemDb.all(
+    `SELECT ${ADMIN_SESSION_FIELDS}
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       LEFT JOIN session_realms sr
+         ON sr.session_id = s.id AND sr.realm_id = {realmId}
+      WHERE ${filter}
+      ORDER BY s.last_seen_at DESC, s.created_at DESC, s.id ASC
+      LIMIT {limit} OFFSET {offset}`,
+    params
+  );
+  const count = await systemDb.get(
+    `SELECT COUNT(*) AS total
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       LEFT JOIN session_realms sr
+         ON sr.session_id = s.id AND sr.realm_id = {realmId}
+      WHERE ${filter}`,
+    params
+  );
+
+  return pagedResult('sessions', rows.map((row) => serialize(row, actor, realmId)), {
+    limit: pagination.limit,
+    offset: pagination.offset,
+    total: count.total,
+  });
 }
 
 export async function findAdminRealmSession(

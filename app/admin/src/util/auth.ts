@@ -7,12 +7,16 @@ import {
   type AdminClient,
   type AdminClientCreateInput,
   type AdminClientInput,
+  type AdminClientListResponse,
   type AdminClientResponse,
   type AdminClientSecretResponse,
   type AdminClientHost,
   type AdminClientHostCreateResponse,
   type AdminClientHostDeleteResponse,
   type AdminClientHostListResponse,
+  type AdminGlobalUser,
+  type AdminGlobalUserDetail,
+  type AdminGlobalUserListResponse,
   type AdminIdentityProvider,
   type AdminIdentityProviderCreateInput,
   type AdminIdentityProviderDeleteResponse,
@@ -21,9 +25,9 @@ import {
   type AdminIdentityProviderResponse,
   type AdminProviderDomainConnectResponse,
   type AdminProviderDomainDisconnectResponse,
-  type AdminGlobalUser,
-  type AdminGlobalUserDetail,
   type AdminMeUser,
+  type AdminPageQuery,
+  type AdminPageResult,
   type AdminRealm,
   type AdminRealmCreateInput,
   type AdminRealmCreateResponse,
@@ -37,13 +41,16 @@ import {
   type AdminRealmHostCreateResponse,
   type AdminRealmHostDeleteResponse,
   type AdminRealmHostListResponse,
+  type AdminRealmListResponse,
   type AdminRealmSettings,
   type AdminRealmSettingsInput,
   type AdminRealmUser,
+  type AdminRealmUserListResponse,
   type AdminRole,
+  type AdminSession,
+  type AdminSessionListResponse,
   type AdminSystemSettings,
   type AdminSystemSettingsInput,
-  type AdminSession,
   type AdminUserBan,
   type AdminUserDetail,
   type AdminUserLookup,
@@ -83,14 +90,30 @@ export async function adminJson<T>(path: string, init: RequestInit = {}): Promis
   return parseJsonResponse<T>(response);
 }
 
+function pageParams(query: AdminPageQuery = {}) {
+  const params = new URLSearchParams();
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.offset !== undefined) params.set('offset', String(query.offset));
+  if (query.q !== undefined) params.set('q', query.q);
+  const encoded = params.toString();
+  return encoded ? `?${encoded}` : '';
+}
+
 export async function loadAdminMe(): Promise<AdminMeUser> {
   const response = await adminJson<{ user: AdminMeUser }>('/api/v1/admin/me');
   return response.user;
 }
 
 export async function loadAdminRealms(): Promise<AdminRealm[]> {
-  const response = await adminJson<{ realms: AdminRealm[] }>('/api/v1/admin/realms');
+  const response = await adminJson<AdminRealmListResponse>('/api/v1/admin/realms?limit=100&offset=0');
   return response.realms;
+}
+
+export async function loadAdminRealmsPage(
+  query: AdminPageQuery = {}
+): Promise<AdminPageResult<AdminRealm>> {
+  const response = await adminJson<AdminRealmListResponse>(`/api/v1/admin/realms${pageParams(query)}`);
+  return { items: response.realms, page: response.page };
 }
 
 export async function createAdminRealm(
@@ -112,9 +135,20 @@ export async function deleteAdminRealm(realmSlug: string): Promise<AdminRealmDel
 export async function loadAdminRealmHosts(realmSlug: string): Promise<AdminRealmHost[]> {
   const realm = encodeURIComponent(realmSlug);
   const response = await adminJson<AdminRealmHostListResponse>(
-    `/api/v1/admin/realms/${realm}/hosts`
+    `/api/v1/admin/realms/${realm}/hosts?limit=100&offset=0`
   );
   return response.hosts;
+}
+
+export async function loadAdminRealmHostsPage(
+  realmSlug: string,
+  query: AdminPageQuery = {}
+): Promise<AdminPageResult<AdminRealmHost>> {
+  const realm = encodeURIComponent(realmSlug);
+  const response = await adminJson<AdminRealmHostListResponse>(
+    `/api/v1/admin/realms/${realm}/hosts${pageParams(query)}`
+  );
+  return { items: response.hosts, page: response.page };
 }
 
 export async function createAdminRealmHost(
@@ -147,9 +181,22 @@ export async function loadAdminClientHosts(
   const realm = encodeURIComponent(realmSlug);
   const client = encodeURIComponent(clientId);
   const response = await adminJson<AdminClientHostListResponse>(
-    `/api/v1/admin/realms/${realm}/clients/${client}/hosts`
+    `/api/v1/admin/realms/${realm}/clients/${client}/hosts?limit=100&offset=0`
   );
   return response.hosts;
+}
+
+export async function loadAdminClientHostsPage(
+  realmSlug: string,
+  clientId: string,
+  query: AdminPageQuery = {}
+): Promise<AdminPageResult<AdminClientHost>> {
+  const realm = encodeURIComponent(realmSlug);
+  const client = encodeURIComponent(clientId);
+  const response = await adminJson<AdminClientHostListResponse>(
+    `/api/v1/admin/realms/${realm}/clients/${client}/hosts${pageParams(query)}`
+  );
+  return { items: response.hosts, page: response.page };
 }
 
 export async function createAdminClientHost(
@@ -184,9 +231,20 @@ export async function loadAdminRealmEmailDomains(
 ): Promise<AdminRealmEmailDomain[]> {
   const realm = encodeURIComponent(realmSlug);
   const response = await adminJson<AdminRealmEmailDomainListResponse>(
-    `/api/v1/admin/realms/${realm}/email-domains`
+    `/api/v1/admin/realms/${realm}/email-domains?limit=100&offset=0`
   );
   return response.email_domains;
+}
+
+export async function loadAdminRealmEmailDomainsPage(
+  realmSlug: string,
+  query: AdminPageQuery = {}
+): Promise<AdminPageResult<AdminRealmEmailDomain>> {
+  const realm = encodeURIComponent(realmSlug);
+  const response = await adminJson<AdminRealmEmailDomainListResponse>(
+    `/api/v1/admin/realms/${realm}/email-domains${pageParams(query)}`
+  );
+  return { items: response.email_domains, page: response.page };
 }
 
 export async function createAdminRealmEmailDomain(
@@ -229,9 +287,20 @@ export async function loadAdminRealmProviders(
 ): Promise<AdminIdentityProvider[]> {
   const realm = encodeURIComponent(realmSlug);
   const response = await adminJson<AdminIdentityProviderListResponse>(
-    `/api/v1/admin/realms/${realm}/providers`
+    `/api/v1/admin/realms/${realm}/providers?limit=100&offset=0`
   );
   return response.providers;
+}
+
+export async function loadAdminRealmProvidersPage(
+  realmSlug: string,
+  query: AdminPageQuery = {}
+): Promise<AdminPageResult<AdminIdentityProvider>> {
+  const realm = encodeURIComponent(realmSlug);
+  const response = await adminJson<AdminIdentityProviderListResponse>(
+    `/api/v1/admin/realms/${realm}/providers${pageParams(query)}`
+  );
+  return { items: response.providers, page: response.page };
 }
 
 export async function loadAdminRealmProvider(
@@ -311,10 +380,21 @@ export async function disconnectAdminProviderDomain(
 
 export async function loadAdminSessions(realmSlug: string): Promise<AdminSession[]> {
   const realm = encodeURIComponent(realmSlug);
-  const response = await adminJson<{ sessions: AdminSession[] }>(
-    `/api/v1/admin/realms/${realm}/sessions`
+  const response = await adminJson<AdminSessionListResponse>(
+    `/api/v1/admin/realms/${realm}/sessions?limit=100&offset=0`
   );
   return response.sessions;
+}
+
+export async function loadAdminSessionsPage(
+  realmSlug: string,
+  query: AdminPageQuery = {}
+): Promise<AdminPageResult<AdminSession>> {
+  const realm = encodeURIComponent(realmSlug);
+  const response = await adminJson<AdminSessionListResponse>(
+    `/api/v1/admin/realms/${realm}/sessions${pageParams(query)}`
+  );
+  return { items: response.sessions, page: response.page };
 }
 
 export async function revokeAdminSessionRealm(realmSlug: string, publicId: string) {
@@ -343,10 +423,21 @@ export async function loadAdminRoles(realmSlug: string): Promise<AdminRole[]> {
 
 export async function loadAdminClients(realmSlug: string): Promise<AdminClient[]> {
   const realm = encodeURIComponent(realmSlug);
-  const response = await adminJson<{ clients: AdminClient[] }>(
-    `/api/v1/admin/realms/${realm}/clients`
+  const response = await adminJson<AdminClientListResponse>(
+    `/api/v1/admin/realms/${realm}/clients?limit=100&offset=0`
   );
   return response.clients;
+}
+
+export async function loadAdminClientsPage(
+  realmSlug: string,
+  query: AdminPageQuery = {}
+): Promise<AdminPageResult<AdminClient>> {
+  const realm = encodeURIComponent(realmSlug);
+  const response = await adminJson<AdminClientListResponse>(
+    `/api/v1/admin/realms/${realm}/clients${pageParams(query)}`
+  );
+  return { items: response.clients, page: response.page };
 }
 
 export async function createAdminClient(
@@ -401,15 +492,33 @@ export async function rotateAdminClientSecret(
 
 export async function loadAdminUsers(realmSlug: string): Promise<AdminRealmUser[]> {
   const realm = encodeURIComponent(realmSlug);
-  const response = await adminJson<{ users: AdminRealmUser[] }>(
-    `/api/v1/admin/realms/${realm}/users`
+  const response = await adminJson<AdminRealmUserListResponse>(
+    `/api/v1/admin/realms/${realm}/users?limit=100&offset=0`
   );
   return response.users;
 }
 
+export async function loadAdminUsersPage(
+  realmSlug: string,
+  query: AdminPageQuery = {}
+): Promise<AdminPageResult<AdminRealmUser>> {
+  const realm = encodeURIComponent(realmSlug);
+  const response = await adminJson<AdminRealmUserListResponse>(
+    `/api/v1/admin/realms/${realm}/users${pageParams(query)}`
+  );
+  return { items: response.users, page: response.page };
+}
+
 export async function loadAdminGlobalUsers(): Promise<AdminGlobalUser[]> {
-  const response = await adminJson<{ users: AdminGlobalUser[] }>('/api/v1/admin/users');
+  const response = await adminJson<AdminGlobalUserListResponse>('/api/v1/admin/users?limit=100&offset=0');
   return response.users;
+}
+
+export async function loadAdminGlobalUsersPage(
+  query: AdminPageQuery = {}
+): Promise<AdminPageResult<AdminGlobalUser>> {
+  const response = await adminJson<AdminGlobalUserListResponse>(`/api/v1/admin/users${pageParams(query)}`);
+  return { items: response.users, page: response.page };
 }
 
 export async function loadAdminGlobalUser(userId: string): Promise<AdminGlobalUserDetail> {

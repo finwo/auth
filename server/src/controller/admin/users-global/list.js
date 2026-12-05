@@ -1,6 +1,7 @@
 import { app } from '../../../app.js';
 import { authenticateAdminSession } from '../../../lib/admin-auth.js';
-import { listAdminGlobalUsers } from '../../../lib/admin-users.js';
+import { listAdminGlobalUsersPage } from '../../../lib/admin-users.js';
+import { parsePagination } from '../../../lib/pagination.js';
 
 export default {
   method: 'get',
@@ -8,8 +9,12 @@ export default {
   name: 'admin.users.list_global',
   async handler(req) {
     const auth = await authenticateAdminSession(req);
-    const users = await listAdminGlobalUsers(auth.systemDb, auth.user);
+    const pagination = parsePagination(
+      Object.fromEntries(new URL(req.url, 'http://localhost').searchParams)
+    );
 
-    return new app.HttpOk({ users }, { 'cache-control': 'no-store' });
+    const result = await listAdminGlobalUsersPage(auth.systemDb, auth.user, { pagination });
+
+    return new app.HttpOk(result, { 'cache-control': 'no-store' });
   },
 };

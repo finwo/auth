@@ -7,7 +7,9 @@ import {
 } from './admin-branding.js';
 import { addClientRealm, findClientRealm } from './realm.js';
 import { hashClientSecret } from './oidc/clients.js';
+import { inClause } from './db/query.js';
 import { HttpError } from './http/http-error.js';
+import { pagedResult, searchClause } from './pagination.js';
 import { destroySessionById } from './session.js';
 
 const DEFAULT_SCOPES = 'openid profile email';
@@ -320,6 +322,87 @@ export async function listAdminRealmClients(systemDb, realmDb, realmId) {
   return rows
     .filter((row) => mapped.has(row.client_id))
     .map((row) => serializeClient(row, rolesByClient.get(row.client_id) || []));
+}
+
+const CLIENT_SEARCH_COLUMNS = ['client_id', 'name'];
+const CLIENT_ID_CHUNK_SIZE = 500;
+
+function mappedClientsClause(clientIds) {
+  const conditions = [];
+  const params = {};
+  for (let start = 0; start < clientIds.length; start += CLIENT_ID_CHUNK_SIZE) {
+    const clause = inClause(
+      `mappedChunk${conditions.length}`,
+      clientIds.slice(start, start + CLIENT_ID_CHUNK_SIZE)
+    );
+    conditions.push(`client_id IN (${clause.sql})`);
+    Object.assign(params, clause.params);
+  }
+  return { sql: `(${conditions.join(' OR ')})`, params };
+}
+
+export async function listAdminRealmClientsPage(systemDb, realmDb, realmId, { pagination }) {
+  const mappedRows = await systemDb.all(
+    'SELECT client_id FROM client_realms WHERE realm_id = {realmId}',
+    { realmId }
+  );
+  const emptyPage = { limit: pagination.limit, offset: pagination.offset, total: 0 };
+  if (mappedRows.length === 0) {
+    return pagedResult('clients', [], emptyPage);
+  }
+
+  const mappedClause = mappedClientsClause(mappedRows.map((row) => row.client_id));
+  let filter = mappedClause.sql;
+  const params = { ...mappedClause.params, limit: pagination.limit, offset: pagination.offset };
+  if (pagination.q) {
+    const search = searchClause(pagination.q, CLIENT_SEARCH_COLUMNS);
+    filter += ` AND ${search.clause}`;
+    Object.assign(params, search.params);
+  }
+
+  const rows = await realmDb.all(
+    `SELECT id, client_id, name, redirect_uris, scopes, access_mode, enabled,
+            branding, client_secret_hash, token_endpoint_auth_method, require_pkce,
+            post_logout_redirect_uris, consent_mode, created_at, updated_at
+       FROM oidc_clients
+      WHERE ${filter}
+      ORDER BY name COLLATE NOCASE ASC, client_id ASC
+      LIMIT {limit} OFFSET {offset}`,
+    params
+  );
+  const count = await realmDb.get(
+    `SELECT COUNT(*) AS total FROM oidc_clients WHERE ${filter}`,
+    params
+  );
+
+  const clients = [];
+  if (rows.length > 0) {
+    const pageClause = inClause('roleClientId', rows.map((row) => row.client_id));
+    const roleRows = await realmDb.all(
+      `SELECT c.client_id, r.slug
+         FROM oidc_client_roles cr
+         JOIN roles r ON r.id = cr.role_id
+         JOIN oidc_clients c ON c.id = cr.client_id
+        WHERE c.client_id IN (${pageClause.sql})
+        ORDER BY r.slug ASC`,
+      pageClause.params
+    );
+    const rolesByClient = new Map();
+    for (const role of roleRows) {
+      const current = rolesByClient.get(role.client_id) || [];
+      current.push(role.slug);
+      rolesByClient.set(role.client_id, current);
+    }
+    for (const row of rows) {
+      clients.push(serializeClient(row, rolesByClient.get(row.client_id) || []));
+    }
+  }
+
+  return pagedResult('clients', clients, {
+    limit: pagination.limit,
+    offset: pagination.offset,
+    total: count.total,
+  });
 }
 
 export async function listAdminRealmRoles(realmDb) {

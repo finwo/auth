@@ -26,6 +26,11 @@ export interface AdminRealm {
   can_delete: boolean;
 }
 
+export interface AdminRealmListResponse {
+  realms: AdminRealm[];
+  page: Page;
+}
+
 export interface AdminRealmCreateInput {
   slug: string;
   display_name: string;
@@ -50,6 +55,7 @@ export interface AdminRealmHost {
 
 export interface AdminRealmHostListResponse {
   hosts: AdminRealmHost[];
+  page: Page;
 }
 
 export interface AdminRealmHostCreateResponse {
@@ -70,6 +76,7 @@ export interface AdminClientHost {
 
 export interface AdminClientHostListResponse {
   hosts: AdminClientHost[];
+  page: Page;
 }
 
 export interface AdminClientHostCreateResponse {
@@ -95,6 +102,7 @@ export interface AdminRealmEmailDomain {
 
 export interface AdminRealmEmailDomainListResponse {
   email_domains: AdminRealmEmailDomain[];
+  page: Page;
 }
 
 export interface AdminRealmEmailDomainCreateResponse {
@@ -153,6 +161,7 @@ export interface AdminIdentityProviderPatchInput {
 
 export interface AdminIdentityProviderListResponse {
   providers: AdminIdentityProvider[];
+  page: Page;
 }
 
 export interface AdminIdentityProviderResponse {
@@ -231,6 +240,11 @@ export interface AdminClient {
   updated_at: number;
 }
 
+export interface AdminClientListResponse {
+  clients: AdminClient[];
+  page: Page;
+}
+
 export interface AdminClientInput {
   name: string;
   access_mode: AdminClient['access_mode'];
@@ -277,6 +291,11 @@ export interface AdminRealmUser {
   ban_count: number;
   last_login_at: number | null;
   created_at: number;
+}
+
+export interface AdminRealmUserListResponse {
+  users: AdminRealmUser[];
+  page: Page;
 }
 
 export interface AdminUserConsent {
@@ -385,6 +404,11 @@ export interface AdminGlobalUser {
   created_at: number;
 }
 
+export interface AdminGlobalUserListResponse {
+  users: AdminGlobalUser[];
+  page: Page;
+}
+
 export interface AdminGlobalUserMembership {
   slug: string;
   display_name: string;
@@ -438,6 +462,22 @@ export interface Page {
   limit: number;
   offset: number;
   total: number;
+}
+
+export interface AdminPageQuery {
+  limit?: number;
+  offset?: number;
+  q?: string;
+}
+
+export interface AdminPageResult<T> {
+  items: T[];
+  page: Page;
+}
+
+export interface AdminSessionListResponse {
+  sessions: AdminSession[];
+  page: Page;
 }
 
 export interface AdminUserSessionListResponse {

@@ -1,4 +1,5 @@
 import { HttpError } from './http/http-error.js';
+import { pagedResult, searchClause } from './pagination.js';
 import {
   addOidcClientHost,
   findClientRealm,
@@ -31,6 +32,36 @@ export async function listAdminClientHosts({ systemDb, realm, clientId }) {
   await assertClientUsable(clientId, realm);
   const rows = await listOidcClientHosts(systemDb, clientId);
   return rows.map((row) => ({ host: row.host, created_at: row.created_at }));
+}
+
+export async function listAdminClientHostsPage({ systemDb, realm, clientId, pagination }) {
+  await assertClientUsable(clientId, realm);
+
+  const params = { clientId, limit: pagination.limit, offset: pagination.offset };
+  let filter = 'client_id = {clientId}';
+  if (pagination.q) {
+    const search = searchClause(pagination.q, ['host']);
+    filter += ` AND ${search.clause}`;
+    Object.assign(params, search.params);
+  }
+
+  const rows = await systemDb.all(
+    `SELECT host, created_at FROM oidc_client_hosts
+      WHERE ${filter}
+      ORDER BY host ASC
+      LIMIT {limit} OFFSET {offset}`,
+    params
+  );
+  const count = await systemDb.get(
+    `SELECT COUNT(*) AS total FROM oidc_client_hosts WHERE ${filter}`,
+    params
+  );
+
+  return pagedResult(
+    'hosts',
+    rows.map((row) => ({ host: row.host, created_at: row.created_at })),
+    { limit: pagination.limit, offset: pagination.offset, total: count.total }
+  );
 }
 
 export async function addAdminClientHost({

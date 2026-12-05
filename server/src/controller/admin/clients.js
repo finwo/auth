@@ -3,11 +3,12 @@ import { authenticateAdminRequest } from '../../lib/admin-auth.js';
 import {
   createAdminRealmClient,
   deleteAdminRealmClient,
-  listAdminRealmClients,
+  listAdminRealmClientsPage,
   normalizeCreateInput,
   rotateAdminClientSecret,
   updateAdminRealmClient,
 } from '../../lib/admin-clients.js';
+import { parsePagination } from '../../lib/pagination.js';
 
 export default [
   {
@@ -18,9 +19,18 @@ export default [
       const auth = await authenticateAdminRequest(req, {
         realmSlug: req.params.realm,
       });
-      const clients = await listAdminRealmClients(auth.systemDb, auth.realmDb, auth.realm.id);
+      const pagination = parsePagination(
+        Object.fromEntries(new URL(req.url, 'http://localhost').searchParams)
+      );
 
-      return new app.HttpOk({ clients }, { 'cache-control': 'no-store' });
+      const result = await listAdminRealmClientsPage(
+        auth.systemDb,
+        auth.realmDb,
+        auth.realm.id,
+        { pagination }
+      );
+
+      return new app.HttpOk(result, { 'cache-control': 'no-store' });
     },
   },
   {

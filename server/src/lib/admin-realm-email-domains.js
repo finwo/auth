@@ -1,4 +1,5 @@
 import { HttpError } from './http/http-error.js';
+import { pagedResult, searchClause } from './pagination.js';
 import {
   addRealmEmailDomain,
   findRealmEmailDomainOwner,
@@ -38,6 +39,35 @@ function lookupDomain(domain) {
 export async function listAdminRealmEmailDomains({ systemDb, realm }) {
   const rows = await listRealmEmailDomains(systemDb, realm.id);
   return rows.map(serialize);
+}
+
+export async function listAdminRealmEmailDomainsPage({ systemDb, realm, pagination }) {
+  const params = { realmId: realm.id, limit: pagination.limit, offset: pagination.offset };
+  let filter = 'realm_id = {realmId}';
+  if (pagination.q) {
+    const search = searchClause(pagination.q, ['domain']);
+    filter += ` AND ${search.clause}`;
+    Object.assign(params, search.params);
+  }
+
+  const rows = await systemDb.all(
+    `SELECT domain, verified, verification_token, verified_at, created_at
+       FROM realm_email_domains
+      WHERE ${filter}
+      ORDER BY domain ASC
+      LIMIT {limit} OFFSET {offset}`,
+    params
+  );
+  const count = await systemDb.get(
+    `SELECT COUNT(*) AS total FROM realm_email_domains WHERE ${filter}`,
+    params
+  );
+
+  return pagedResult('email_domains', rows.map(serialize), {
+    limit: pagination.limit,
+    offset: pagination.offset,
+    total: count.total,
+  });
 }
 
 export async function addAdminRealmEmailDomain({

@@ -1,4 +1,5 @@
 import { HttpError } from './http/http-error.js';
+import { pagedResult, searchClause } from './pagination.js';
 import {
   addRealmHost,
   findOidcClientHost,
@@ -33,6 +34,34 @@ export function normalizeReservedHosts(cfg) {
 export async function listAdminRealmHosts({ systemDb, realm }) {
   const rows = await listRealmHosts(systemDb, realm.id);
   return rows.map((row) => ({ host: row.host, created_at: row.created_at }));
+}
+
+export async function listAdminRealmHostsPage({ systemDb, realm, pagination }) {
+  const params = { realmId: realm.id, limit: pagination.limit, offset: pagination.offset };
+  let filter = 'realm_id = {realmId}';
+  if (pagination.q) {
+    const search = searchClause(pagination.q, ['host']);
+    filter += ` AND ${search.clause}`;
+    Object.assign(params, search.params);
+  }
+
+  const rows = await systemDb.all(
+    `SELECT host, created_at FROM realm_hosts
+      WHERE ${filter}
+      ORDER BY host ASC
+      LIMIT {limit} OFFSET {offset}`,
+    params
+  );
+  const count = await systemDb.get(
+    `SELECT COUNT(*) AS total FROM realm_hosts WHERE ${filter}`,
+    params
+  );
+
+  return pagedResult(
+    'hosts',
+    rows.map((row) => ({ host: row.host, created_at: row.created_at })),
+    { limit: pagination.limit, offset: pagination.offset, total: count.total }
+  );
 }
 
 export async function addAdminRealmHost({

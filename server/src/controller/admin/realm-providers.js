@@ -6,12 +6,13 @@ import {
   deleteAdminRealmProvider,
   disconnectAdminProviderDomain,
   getAdminRealmProvider,
-  listAdminRealmProviders,
+  listAdminRealmProvidersPage,
   normalizeCreateProviderInput,
   normalizeUpdateProviderInput,
   updateAdminRealmProvider,
 } from '../../lib/admin-realm-providers.js';
 import { HttpError } from '../../lib/http/http-error.js';
+import { parsePagination } from '../../lib/pagination.js';
 
 const NO_STORE = { 'cache-control': 'no-store' };
 
@@ -35,9 +36,16 @@ export default [
       const auth = await authenticateAdminRequest(req, {
         realmSlug: req.params.realm,
       });
-      const providers = await listAdminRealmProviders({ realmDb: auth.realmDb });
+      const pagination = parsePagination(
+        Object.fromEntries(new URL(req.url, 'http://localhost').searchParams)
+      );
 
-      return new app.HttpOk({ providers }, NO_STORE);
+      const result = await listAdminRealmProvidersPage({
+        realmDb: auth.realmDb,
+        pagination,
+      });
+
+      return new app.HttpOk(result, NO_STORE);
     },
   },
   {

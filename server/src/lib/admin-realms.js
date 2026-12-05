@@ -1,6 +1,7 @@
 import { normalizeBrandingPatch } from './admin-branding.js';
 import { validateDisplayName } from './admin-settings.js';
 import { HttpError } from './http/http-error.js';
+import { pagedResult } from './pagination.js';
 import { canDeleteRealm, REALM_ADMIN_ROLE } from './policy.js';
 import {
   createRealm,
@@ -143,6 +144,30 @@ export async function listAdminRealmsDetail(systemDb, actor) {
   }
 
   return details;
+}
+
+function matchesRealmSearch(realm, term) {
+  // q runs post-enrichment: display_name/owner live outside the system DB
+  const values = [
+    realm.slug,
+    realm.display_name,
+    realm.owner?.username,
+    realm.owner?.display_name,
+    realm.owner?.email,
+  ];
+  return values.some((value) => typeof value === 'string' && value.toLowerCase().includes(term));
+}
+
+export async function listAdminRealmsDetailPage(systemDb, actor, { pagination }) {
+  const details = await listAdminRealmsDetail(systemDb, actor);
+  const term = pagination.q ? pagination.q.toLowerCase() : null;
+  const filtered = term ? details.filter((realm) => matchesRealmSearch(realm, term)) : details;
+
+  return pagedResult(
+    'realms',
+    filtered.slice(pagination.offset, pagination.offset + pagination.limit),
+    { limit: pagination.limit, offset: pagination.offset, total: filtered.length }
+  );
 }
 
 export async function createAdminRealm({ systemDb, actor, body }) {
