@@ -896,6 +896,7 @@
       text-align: left;
       padding: var(--cell-y) var(--cell-x);
       border-bottom: 1pt solid var(--line);
+      overflow-wrap: anywhere;
     }
     /* row surfaces span container padding; edge cell padding keeps content aligned */
     .card > .table,
