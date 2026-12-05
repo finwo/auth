@@ -65,6 +65,7 @@
   /* demo stats tile row: 4-up via the framework .grid --grid-cols hook */
   .stats {
     --grid-cols: 4;
+    margin-block-end: var(--space-6);
   }
 
   .stat-value {
