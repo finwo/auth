@@ -573,7 +573,7 @@
   .page-header-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    align-items: start;
+    align-items: end;
     gap: var(--space-4);
   }
 
@@ -1014,6 +1014,11 @@
 
   .grid > *,
   .field-grid > * {
+    margin-block-start: 0;
+    margin-block-end: 0;
+  }
+
+  .page-header-row > * {
     margin-block-start: 0;
     margin-block-end: 0;
   }
